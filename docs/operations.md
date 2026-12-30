@@ -1,8 +1,27 @@
 # Campaign Operations
 
-Updated: 2026-11-25. Working record, not proof that planned features exist.
+Updated 2026-12-30. Working record, not proof that planned features exist.
 
 ## Current Checkpoint
+
+**December 30, Kisi reader integration** — Local implementation and fixes
+are complete. [Setup and device acceptance](../KISI_SETUP.md) covers the
+new Open Door request, foreground Android NFC and iOS Bluetooth, server
+admission and verified same-day paid loads. Five hours start at the first
+successful reader event and continue across midnight. Customers use only
+their Clean Stream sign-in. The old simulated nearest-door and balance gate
+were removed. The original loopback simulator remains isolated.
+
+Verification passed for Android debug, iOS simulator, 79 Flutter tests,
+33 Node cases, the local PostgreSQL 17 fixture, Deno checks and scoped
+analysis. The full analyzer also flagged an existing unnecessary assertion
+in legal_page.dart and unrelated informational diagnostics. Render fixtures
+cover light and dark 360/430 layouts. The navigation regression fixture now
+uses the existing purchase consent and Load button. No payment code changed.
+The operator still needs to confirm isolated hardware assignment, service
+credentials, group restrictions and signed event delivery before device
+acceptance. No hosted changes, real customer provisioning, physical tap,
+store release or vendor QA signoff occurred in this batch.
 
 **November 25, Start Laundry:** After Hours reader instructions are always
 visible on the customer Start tab, independent of location or wallet balance.

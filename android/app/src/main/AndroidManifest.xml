@@ -22,9 +22,15 @@
         android:name="android.permission.ACCESS_ADSERVICES_ATTRIBUTION"
         tools:node="remove" />
 
+    <!-- This integration uses foreground NFC only. Exclude SDK Motion Sense. -->
+    <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" tools:node="remove" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" tools:node="remove" />
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" tools:node="remove" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" tools:node="remove" />
+
     <application
         android:label="Clean Stream Laundry"
-        android:name="${applicationName}"
+        android:name=".LaundryApplication"
         android:icon="@mipmap/ic_launcher"
         android:fullBackupContent="@xml/secure_storage_backup_rules"
         android:dataExtractionRules="@xml/secure_storage_data_extraction_rules"
@@ -35,6 +41,10 @@
         <meta-data android:name="google_analytics_default_allow_ad_personalization_signals" android:value="false" />
         <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" />
         <meta-data android:name="firebase_inapp_messaging_auto_data_collection_enabled" android:value="false" />
+
+        <service android:name="de.kisi.android.service.ble.SecureUnlockBleService" tools:node="remove" />
+        <receiver android:name="de.kisi.android.service.ble.start.DeviceRebootReceiver" tools:node="remove" />
+        <receiver android:name="de.kisi.android.service.ble.start.DisableMotionSenseReceiver" tools:node="remove" />
 
         <activity
             android:name=".MainActivity"

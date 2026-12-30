@@ -83,3 +83,7 @@ doc/api/
 *.js.map
 
 .flutter-plugins
+
+# Local Kisi SDKs from scripts/kisi/setup-mobile.sh
+/android/app/libs/st2u-*.aar
+/ios/Kisi/*.xcframework/

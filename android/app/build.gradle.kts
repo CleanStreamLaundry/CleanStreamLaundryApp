@@ -84,6 +84,10 @@ android {
 }
 
 dependencies {
+    implementation(files("libs/st2u-0.16.aar"))
+    implementation("at.favre.lib:hkdf:1.1.0")
+    implementation("com.github.weliem:blessed-android:2.5.0")
+    implementation("io.reactivex.rxjava3:rxjava:3.0.0")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
     implementation("com.google.android.material:material:1.11.0")
 }

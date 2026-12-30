@@ -38,6 +38,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../features/home/mocks.dart';
 import '../../features/loading/mocks.dart' show MockAppLinks;
+import '../../fixtures/loyalty_action_context.dart';
 import '../../features/loyalty/mocks.dart' show MockPaymentProcessor;
 import '../../features/settings/mocks.dart'
     show MockThemeManager, MockTransactionService;
@@ -183,21 +184,23 @@ void main() {
 
   Future<Completer<PaymentResult>> startFunding(WidgetTester tester) async {
     final payment = Completer<PaymentResult>();
+    when(() => profiles.getLoyaltyActionContext('wallet_load'))
+        .thenAnswer((_) async => actionContext(subject: user!));
     when(
-      () => payments.processPayment(1, 'Loyalty Card'),
+      () => payments.processPayment(1, 'Loyalty Card', consent: any(named: 'consent')),
     ).thenAnswer((_) => payment.future);
     await tapTab(tester, 'Wallet');
     await tester.ensureVisible(find.text('Load card'));
     await tester.tap(find.text('Load card'));
     await tester.pumpAndSettle();
-    expect(find.byType(CheckboxListTile), findsNothing);
-    expect(
-      tester
-          .widget<ElevatedButton>(find.widgetWithText(ElevatedButton, 'Pay'))
-          .onPressed,
-      isNotNull,
-    );
-    await tester.tap(find.widgetWithText(ElevatedButton, 'Pay'));
+    final load = find.widgetWithText(ElevatedButton, 'Load');
+    expect(tester.widget<ElevatedButton>(load).onPressed, isNull);
+    await tester.ensureVisible(find.byType(Checkbox));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(Checkbox));
+    await tester.pumpAndSettle();
+    expect(tester.widget<ElevatedButton>(load).onPressed, isNotNull);
+    await tester.tap(load);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(loyalty(tester).isPaying, isTrue);
@@ -439,7 +442,7 @@ void main() {
         expect(homeController.selectedName, 'Two');
         expect(map.camera.center, camera);
         expect(scroll.position.pixels, offset);
-        verify(() => payments.processPayment(1, 'Loyalty Card')).called(1);
+        verify(() => payments.processPayment(1, 'Loyalty Card', consent: any(named: 'consent'))).called(1);
         printOnFailure(
           'authoritative Wallet=${walletController.userBalance}, retained Home=${homeController.balance}, balance reads=${wallet.balanceReads}',
         );
@@ -499,7 +502,7 @@ void main() {
       await tapTab(tester, 'Wallet');
       await tapTab(tester, 'Home');
       expect(wallet.balanceReads, 5);
-      verify(() => payments.processPayment(1, 'Loyalty Card')).called(1);
+      verify(() => payments.processPayment(1, 'Loyalty Card', consent: any(named: 'consent'))).called(1);
     },
   );
 
@@ -538,7 +541,7 @@ void main() {
       expect(controller.balance!['balance'], 16.25);
       expect(controller.errorMessage, isNull);
       expect(wallet.balanceReads, 5);
-      verify(() => payments.processPayment(1, 'Loyalty Card')).called(1);
+      verify(() => payments.processPayment(1, 'Loyalty Card', consent: any(named: 'consent'))).called(1);
       expect(wallet.writes, 0);
     },
   );
@@ -563,7 +566,7 @@ void main() {
       expect(home(tester).balance!['balance'], 16.25);
       expect(wallet.balanceReads, 4);
       expect(find.byType(AlertDialog), findsNothing);
-      verify(() => payments.processPayment(1, 'Loyalty Card')).called(1);
+      verify(() => payments.processPayment(1, 'Loyalty Card', consent: any(named: 'consent'))).called(1);
       expect(wallet.writes, 0);
     },
   );
@@ -583,7 +586,7 @@ void main() {
       expect(wallet.balanceReads, 2);
       expect(home(tester).balance!['balance'], 12.50);
       expect(find.byType(AlertDialog), findsNothing);
-      verify(() => payments.processPayment(1, 'Loyalty Card')).called(1);
+      verify(() => payments.processPayment(1, 'Loyalty Card', consent: any(named: 'consent'))).called(1);
     });
   }
 
@@ -623,7 +626,7 @@ void main() {
       expect(wallet.balanceReads, reads);
       expect(home(tester).balance!['balance'], 27.00);
       expect(find.byType(AlertDialog), findsNothing);
-      verify(() => payments.processPayment(1, 'Loyalty Card')).called(1);
+      verify(() => payments.processPayment(1, 'Loyalty Card', consent: any(named: 'consent'))).called(1);
     });
 
     testWidgets('queued Home invalidation cannot cross $change', (
@@ -814,7 +817,7 @@ void main() {
     await tester.pump();
     expect(tester.widget<NotificationLead>(find.byType(NotificationLead)).value, 7);
     await tapTab(tester, 'Start');
-    final startState = tester.state(find.byType(StartPage));
+    final startState = tester.element(find.byType(StartPage));
     final reads = (profileReads, wallet.balanceReads, wallet.ledgerReads);
     for (var cycle = 0; cycle < 2; cycle++) {
       for (final path in ['/homePage', '/loyalty', '/settings']) {
@@ -839,8 +842,8 @@ void main() {
     verify(() => locations.getLocations()).called(1);
     verify(() => machines.getAvailability(1)).called(1);
     await tapTab(tester, 'Start');
-    expect(tester.state(find.byType(StartPage)), same(startState));
-    expect(profileReads, reads.$1 + 1, reason: 'Start rechecks its door balance');
+    expect(tester.element(find.byType(StartPage)), same(startState));
+    expect(profileReads, reads.$1, reason: 'Start never gates entry on the current balance');
     verifyNever(() => payments.processPayment(any(), any()));
     expect(wallet.writes, 0);
     await tester.pumpWidget(const SizedBox());

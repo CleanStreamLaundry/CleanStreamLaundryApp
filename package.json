@@ -21,7 +21,7 @@
   "scripts": {
     "kisi:sandbox": "node scripts/kisi/serve.ts",
     "kisi:demo": "node scripts/kisi/demo.ts",
-    "test:kisi": "node --test scripts/kisi/kisi.test.ts",
+    "test:kisi": "node --test scripts/kisi/*.test.ts",
     "supabase:update-functions": "node scripts/update-functions.cjs",
     "test:coverage": "deno test --reload --coverage=coverage_deno supabase/functions",
     "build:testflight": "node scripts/build_mobile_release.mjs --channel testflight",

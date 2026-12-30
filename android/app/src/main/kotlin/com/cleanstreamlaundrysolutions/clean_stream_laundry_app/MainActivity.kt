@@ -4,9 +4,22 @@ import android.app.UiModeManager
 import android.content.SharedPreferences
 import android.os.Build
 import android.os.Bundle
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
 import io.flutter.embedding.android.FlutterFragmentActivity
 
 class MainActivity : FlutterFragmentActivity() {
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "cleanstream/door")
+            .setMethodCallHandler { call, result -> DoorReader.handle(this, call, result) }
+    }
+
+    override fun onPause() {
+        DoorReader.stop()
+        super.onPause()
+    }
+
     private val themePreferences by lazy {
         getSharedPreferences("FlutterSharedPreferences", MODE_PRIVATE)
     }

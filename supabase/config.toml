@@ -442,3 +442,10 @@ verify_jwt = false
 # Provider signature over the raw body is checked before any delivery-event mutation.
 [functions.mail-webhook]
 verify_jwt = false
+
+# Access checks the caller-bound admission RPC. Events require the raw-body HMAC.
+[functions.kisi-access]
+verify_jwt = false
+
+[functions.kisi-events]
+verify_jwt = false

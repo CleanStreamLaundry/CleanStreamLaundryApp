@@ -1,61 +1,82 @@
-import 'package:clean_stream_laundry_app/logic/services/auth_service.dart';
-import 'package:clean_stream_laundry_app/logic/services/profile_service.dart';
 import 'package:clean_stream_laundry_app/services/kisi/door_unlocker.dart';
 import 'package:flutter/material.dart';
-import 'package:get_it/get_it.dart';
 
-const double minimumBalance = 20;
+import 'door_reader_preview.dart';
 
-class StartPageController extends ChangeNotifier {
-  final ProfileService profileService;
-  final AuthService authService;
-  final DoorUnlocker doorUnlocker;
+class DoorReaderPage extends StatefulWidget {
+  const DoorReaderPage({super.key, this.createAttempt});
+  final DoorAttempt Function()? createAttempt;
 
-  StartPageController({
-    ProfileService? profileService,
-    AuthService? authService,
-    DoorUnlocker? doorUnlocker,
-  }) : profileService = profileService ?? GetIt.instance<ProfileService>(),
-       authService = authService ?? GetIt.instance<AuthService>(),
-       doorUnlocker = doorUnlocker ?? DoorUnlocker();
+  @override
+  State<DoorReaderPage> createState() => _DoorReaderPageState();
+}
 
-  Map<String, dynamic>? balance;
-  bool cancelSearch = false;
-  int _readGeneration = 0;
+class _DoorReaderPageState extends State<DoorReaderPage>
+    with WidgetsBindingObserver {
+  DoorAttempt? _attempt;
+  DoorState _state = DoorState.checking;
+  bool _closed = false;
 
-  double? get balanceValue => balance?['balance'] as double?;
-
-  bool get hasSufficientBalance {
-    final bal = balanceValue;
-    return bal != null && bal >= minimumBalance;
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _begin());
   }
 
-  Future<void> loadUserData() async {
-    final generation = ++_readGeneration;
-    final userId = authService.getCurrentUserId;
-    if (userId == null) return;
-
-    final fetched = await profileService.getUserBalanceById(userId);
-    if (generation != _readGeneration || userId != authService.getCurrentUserId) {
+  Future<void> _begin() async {
+    if (!mounted || _closed) return;
+    if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed ||
+        ModalRoute.of(context)?.isCurrent != true) {
+      _cancel();
       return;
     }
-    balance = fetched;
-    notifyListeners();
+    try {
+      final attempt = _attempt = widget.createAttempt?.call() ?? DoorUnlocker();
+      await attempt.start(_show);
+    } catch (_) {
+      _attempt?.cancel();
+      _show(DoorState.unavailable);
+    }
   }
 
-  Future<bool> unlockDoor() async {
-    cancelSearch = false;
-    return doorUnlocker.unlockNearestDoor();
+  void _show(DoorState state) {
+    if (mounted && !_closed) setState(() => _state = state);
   }
 
-  void cancelUnlock() {
-    cancelSearch = true;
-    doorUnlocker.cancelUnlockingDoor();
+  void _cancel() {
+    if (_closed) return;
+    if (_state == DoorState.ready || _state == DoorState.checking) {
+      _show(DoorState.canceled);
+    }
+    _closed = true;
+    _attempt?.cancel();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (ModalRoute.isCurrentOf(context) == false) _cancel();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) _cancel();
   }
 
   @override
   void dispose() {
-    _readGeneration++;
+    _closed = true;
+    WidgetsBinding.instance.removeObserver(this);
+    _attempt?.cancel();
     super.dispose();
   }
+
+  @override
+  Widget build(BuildContext context) => PopScope<void>(
+    onPopInvokedWithResult: (popped, _) {
+      if (popped) _cancel();
+    },
+    child: DoorReaderPreview(state: _state),
+  );
 }

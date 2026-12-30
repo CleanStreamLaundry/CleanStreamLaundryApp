@@ -2,6 +2,16 @@
 
 Reviewed 2026-10-01. Registry reports describe available versions and known advisories, not proof of exploitability or release compatibility. Composer owns manifests/locks; use isolated, focused batches and preserve unrelated dirty changes.
 
+## Kisi reader dependencies
+
+Run [the mobile bootstrap](../scripts/kisi/setup-mobile.sh) before a native
+build in a clean checkout. It fetches and checks the official Android 0.16
+AAR and iOS 0.8.0 XCFramework. Android uses the vendor HKDF, RxJava and
+Blessed dependencies with JitPack limited to Blessed. The local iOS pod
+links the same SDK version recorded in Podfile.lock. No Flutter package or
+minimum platform change. Android debug and iOS simulator builds passed
+with Flutter 3.38.10. See [physical acceptance](../KISI_SETUP.md).
+
 ## Verified Baseline
 
 - Local Flutter 3.47.2/Dart 3.13.2 differs from CI Flutter 3.38.10. Local Node 26.7.0 differs from CI Node 24. Verify the supported release toolchains before claiming reproducibility; do not silently upgrade global tools.

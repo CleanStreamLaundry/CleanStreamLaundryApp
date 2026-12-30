@@ -19,6 +19,10 @@ import 'real_font_fallback.dart';
 import 'secondary_ui_render_test.dart' show loadFonts;
 
 void main() {
+  final binding = TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(
+    () => binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed),
+  );
   setUpAll(loadFonts);
   for (final size in [const Size(360, 780), const Size(430, 932)]) {
     for (final theme in [lightMode, darkMode]) {
@@ -38,7 +42,10 @@ void main() {
         final router = GoRouter(
           initialLocation: '/startPage',
           routes: [
-            GoRoute(path: '/startPage', builder: (_, _) => const StartPage()),
+            GoRoute(
+              path: '/startPage',
+              builder: (_, _) => StartPage(createAttempt: ReadyAttempt.new),
+            ),
           ],
         );
         addTearDown(router.dispose);
@@ -62,18 +69,37 @@ void main() {
         await tester.pumpAndSettle();
         await applyRealFontFallback(tester);
         expect(find.text('After Hours'), findsOneWidget);
-        final instruction = find.textContaining('At equipped entrances');
-        expect(instruction, findsOneWidget);
+        double lastX = -1;
+        for (final label in [
+          r'Load $20 on your card today',
+          'Tap your phone on the door reader',
+          'Wait for the reader to confirm access',
+        ]) {
+          final step = find.text(label);
+          expect(step, findsOneWidget);
+          expect(tester.getCenter(step).dx, greaterThan(lastX));
+          lastX = tester.getCenter(step).dx;
+          expect(
+            tester.getBottomLeft(step).dy,
+            lessThan(tester.getTopLeft(find.byType(BottomNavigationBar)).dy),
+          );
+        }
+        final rules = find.text(
+          r'Load at least $20 on your loyalty card today before your first entry. '
+          'Tap Open Door before each visit. You can re-enter for 5 hours after your first approved tap, even past midnight.',
+        );
+        expect(rules, findsNothing);
+        expect(find.byTooltip('After Hours access rules'), findsOneWidget);
         expect(
-          tester.getBottomLeft(instruction).dy,
+          tester.getBottomLeft(find.text('Open Door')).dy,
           lessThan(tester.getTopLeft(find.byType(BottomNavigationBar)).dy),
         );
-        expect(find.text('Unlock Door'), findsNothing);
         expect(find.text('Tap to Pay'), findsOneWidget);
         expect(find.text('Scan QR code'), findsOneWidget);
         expect(tester.takeException(), isNull);
         const output = String.fromEnvironment('RENDER_DIR');
-        if (output.isNotEmpty) {
+        Future<void> capture(String screen) async {
+          if (output.isEmpty) return;
           await tester.runAsync(() async {
             final image =
                 await (boundary.currentContext!.findRenderObject()
@@ -84,10 +110,28 @@ void main() {
             );
             await Directory(output).create(recursive: true);
             await File(
-              '$output/start-${size.width.toInt()}-${theme.brightness.name}.png',
+              '$output/$screen-${size.width.toInt()}-${theme.brightness.name}.png',
             ).writeAsBytes(bytes!.buffer.asUint8List());
             image.dispose();
           });
+        }
+
+        await capture('start');
+        await tester.tap(find.text('Open Door'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 800));
+        await applyRealFontFallback(tester);
+        expect(find.text('Hold to reader'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await capture('reader');
+        if (output.isNotEmpty &&
+            const bool.fromEnvironment('CAPTURE_READER_MOTION') &&
+            size.width == 360 &&
+            theme.brightness == Brightness.light) {
+          for (var frame = 0; frame < 26; frame++) {
+            await tester.pump(const Duration(milliseconds: 100));
+            await capture('frame-${frame.toString().padLeft(2, '0')}');
+          }
         }
         await tester.pumpWidget(const SizedBox.shrink());
       });
