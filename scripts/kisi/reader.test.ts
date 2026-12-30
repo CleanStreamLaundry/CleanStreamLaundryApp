@@ -31,11 +31,17 @@ const defaults: Record<string, string> = {
   KISI_PAYMENT_MODE: "test",
   KISI_READER_ENABLED: "true",
   SUPABASE_URL: "https://synthetic.example.test",
-  SUPABASE_SERVICE_ROLE_KEY: "synthetic-service",
+  SUPABASE_SERVICE_ROLE_KEY: "synthetic-legacy",
+  SUPABASE_SECRET_KEYS: JSON.stringify({
+    cleanstream_dev_kisi: "sb_secret_fixture",
+    default: "sb_secret_defaultfixture",
+  }),
+  CLEANSTREAM_KISI_SECRET_KEY_NAME: "cleanstream_dev_kisi",
   SUPABASE_ANON_KEY: "synthetic-anon",
 };
 
 function fixture(options: {
+  override?: Record<string, string>;
   decision?: string;
   allow?: boolean;
   off?: boolean;
@@ -85,7 +91,9 @@ function fixture(options: {
       ttl_ms: 24000,
     };
     if (url.pathname.endsWith("/kisi_entry")) {
-      assert.equal(headers.get("authorization"), "Bearer synthetic-service");
+      assert.equal(headers.get("authorization"), null);
+      assert.equal(headers.get("apikey"), "sb_secret_fixture");
+      assert.equal(url.origin, "https://synthetic.example.test");
       const { p_action: action, p_data: data } = payload;
       rpc.push(action);
       assert.equal(data.door, 11);
@@ -186,7 +194,9 @@ function fixture(options: {
     }
   };
   const env = (name: string) =>
-    options.off && name === "KISI_READER_ENABLED" ? undefined : defaults[name];
+    options.off && name === "KISI_READER_ENABLED"
+      ? undefined
+      : options.override?.[name] ?? defaults[name];
   const access = readerHandler(false, env, transport);
   const webhook = readerHandler(true, env, transport);
   const request = (action = "request") =>
@@ -204,7 +214,7 @@ function fixture(options: {
         }),
       }),
     );
-  const submit = (payload: unknown, invalid = false) => {
+  const submit = (payload: unknown, invalid = false, prefix = "sha256=") => {
     const body = JSON.stringify(payload);
     const signature = createHmac("sha256", defaults.KISI_EVENT_SECRET).update(
       body,
@@ -212,7 +222,7 @@ function fixture(options: {
     return webhook(
       new Request("https://example.test", {
         method: "POST",
-        headers: { "X-Signature": signature },
+        headers: { "X-Signature": prefix + signature },
         body: invalid ? body + " " : body,
       }),
     );
@@ -308,6 +318,8 @@ test("closing a request revokes only its recorded role and device", async () => 
 test("invalid signature, unrelated events and failures never start the clock", async () => {
   const f = fixture();
   assert.equal((await f.submit(event, true)).status, 401);
+  assert.equal((await f.submit(event, false, "sha1=")).status, 401);
+  assert.equal((await f.submit(event, false, "")).status, 401);
   for (
     const override of [
       { type: "login.create" },
@@ -336,4 +348,20 @@ test("reconcile a lost webhook against the previous login before deciding re-ent
   assert.ok(f.rpc.indexOf("tap") < f.rpc.indexOf("reserve"));
   assert.equal(f.received[0].login, 19);
   assert.equal(f.grants.length, 0);
+});
+
+test("no default Supabase key and no database credential in provider calls", async () => {
+  for (
+    const override of [
+      { CLEANSTREAM_KISI_SECRET_KEY_NAME: "default" },
+      { CLEANSTREAM_KISI_SECRET_KEY_NAME: "" },
+      { KISI_API_KEY: "sb_secret_fixture" },
+      { KISI_API_KEY: "synthetic-legacy" },
+      { KISI_API_KEY: "" },
+    ]
+  ) {
+    const f = fixture({ override });
+    assert.equal((await f.request()).status, 503);
+    assert.deepEqual(f.paths, []);
+  }
 });

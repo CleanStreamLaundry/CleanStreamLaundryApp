@@ -21,6 +21,17 @@ privilege was granted to justify the reserved key; initial Owner still needs Y14
 Source mapping and receipt: `.campaign-work/named-key-setup/HANDOFF.md` and
 `edge-selectors.env`. Hosted transport/dictionary acceptance remains stage 3.
 
+## December 30 reader deployment
+
+The development key catalog includes `cleanstream_dev_kisi`. The two
+Kisi functions select it by `CLEANSTREAM_KISI_SECRET_KEY_NAME` for internal
+database calls and select `cleanstream_dev_app` by
+`CLEANSTREAM_KISI_PUBLISHABLE_KEY_NAME` for caller-bound admission.
+The hosted project manages the key dictionaries. The dedicated key can
+be rotated independently and retains Supabase server privileges.
+Kisi provider calls require a separate `KISI_API_KEY`. Signed inbound
+events use `KISI_EVENT_SECRET`. No credentials belong in app assets.
+
 ## Current Official Contracts
 
 - `sb_publishable_...` replaces public `anon`; `sb_secret_...` replaces backend `service_role`. Neither is a JWT. Secret keys still bypass RLS; separate names isolate rotation, not database permissions. Named API-key migration is separate from user JWT signing-key rotation. [API keys](https://supabase.com/docs/guides/api/api-keys)

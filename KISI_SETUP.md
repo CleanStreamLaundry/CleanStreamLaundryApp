@@ -64,8 +64,9 @@ exercises NFC, Bluetooth, real credentials or relays.
 
 ## Isolated development deployment
 
-No live credentials, deployment, grant or hardware operation are part of the
-source change. Keep the feature disabled until the environment is verified.
+The [development deployment record](docs/operations.md#current-checkpoint)
+tracks hosted state separately from the following setup instructions.
+Keep new grants disabled until the environment is verified.
 
 1. Confirm the authorized test environment. The observed Kisi Madison Avenue
    place is `38748` in organization `15601` with Entrance Door `77048`. Verify
@@ -77,9 +78,10 @@ source change. Keep the feature disabled until the environment is verified.
    enabled. Verify offline access, cached rights, alternative unlock paths
    and wave access cannot bypass approval. Test loss of network and role
    revocation on the actual reader before allowing customers.
-3. Prepare an organization-scoped integration key with only the required
-   user, device, role, group, lock and event permissions. Store it in Edge
-   secrets as `KISI_API_KEY`. Configure `KISI_ORGANIZATION_ID`, `KISI_PLACE_ID`,
+3. Use a dedicated [Kisi API key](https://docs.kisi.io/platform/integrate_kisi/getting_started/generate_api_keys/).
+   The admin key can manage users and unlock doors across the organization.
+   Obtain approval for that scope before storing it in Edge secrets as
+   `KISI_API_KEY`. Configure `KISI_ORGANIZATION_ID`, `KISI_PLACE_ID`,
    `KISI_GROUP_ID`, `KISI_LOCK_ID`, `KISI_LOCATION_ID` and `KISI_PAYMENT_MODE`
    (`test` on isolated test hardware, `live` for production). Use a separate
    private `KISI_ALIAS_DOMAIN`, controlled by the organization, with no
@@ -88,15 +90,18 @@ source change. Keep the feature disabled until the environment is verified.
 4. On approval, apply `20261230090000_kisi_reader.sql` after the wallet,
    admission, refund provenance and location migrations. Confirm successful
    top-ups populate verified provenance. Deploy `kisi-access` and `kisi-events`
-   using the checked-in function settings. Optional named Supabase keys
-   are selected by `CLEANSTREAM_KISI_PUBLISHABLE_KEY_NAME` and
-   `CLEANSTREAM_KISI_SECRET_KEY_NAME`. The default is the Edge runtime's
-   anonymous and service-role keys. No privileged key belongs in Flutter.
+   using the checked-in function settings. Set
+   `CLEANSTREAM_KISI_PUBLISHABLE_KEY_NAME` to the app publishable
+   key name and `CLEANSTREAM_KISI_SECRET_KEY_NAME` to a dedicated
+   `cleanstream_dev_kisi` or `cleanstream_prod_kisi` Supabase secret key name.
+   These only authenticate internal requests to Supabase. The integration
+   rejects default and legacy server keys. No privileged key belongs in Flutter.
 5. Configure the [event webhook](https://docs.kisi.io/platform/apis/webhooks/track_unlocks/)
    to post `lock.unlock` to `/functions/v1/kisi-events` on the test project.
-   Use a high-entropy signature key at least 32 characters long matching
+   Use exactly 32 high-entropy characters for the signature key matching
    `KISI_EVENT_SECRET`. Verify a real signed event and actual timestamp
-   precision. The handler accepts a hex or standard base64 SHA-256 digest.
+   precision. Kisi sends the raw-body HMAC in the `X-Signature` header as
+   `sha256=<MAC>`. The handler checks the prefix and verifies the MAC.
 6. Only after isolated setup, set `KISI_READER_ENABLED=true`. With it absent,
    new requests fail closed. The backend provisions an opaque managed Kisi
    user on first approval, using a random alias, disabled password flow and

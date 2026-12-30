@@ -36,7 +36,10 @@ async function signedEvent(
   request: Request,
   key: string,
 ): Promise<Data | null> {
-  const signature = request.headers.get("X-Signature") ?? "";
+  // Kisi's Event Webhook schema prefixes the MAC with the algorithm.
+  const header = request.headers.get("X-Signature") ?? "";
+  if (!header.startsWith("sha256=")) return null;
+  const signature = header.slice("sha256=".length);
   if (key.length < 32) return null;
   const hex = /^[0-9a-f]{64}$/i.test(signature);
   if (!hex && !/^[A-Za-z0-9+/]{43}=$/.test(signature)) return null;
@@ -80,16 +83,17 @@ export function readerHandler(
       const signatureKey = env("KISI_EVENT_SECRET") ?? "";
       const base = env("SUPABASE_URL")?.replace(/\/$/, "");
       const keyName = env("CLEANSTREAM_KISI_SECRET_KEY_NAME");
-      const service = keyName === undefined
-        ? env("SUPABASE_SERVICE_ROLE_KEY")
-        : selectNamedSupabaseKey(
-          keyName,
-          env("SUPABASE_SECRET_KEYS"),
-          "secret",
-        );
+      // Only a component-specific Supabase key may call the private RPC.
+      // The provider gets a separate Kisi credential or no request at all.
+      requireValue(keyName && /^cleanstream_(dev|prod)_kisi$/.test(keyName));
+      const service = selectNamedSupabaseKey(
+        keyName,
+        env("SUPABASE_SECRET_KEYS"),
+        "secret",
+      );
       requireValue(
         [org, place, group, door, location].every(positive) &&
-          apiKey && signatureKey.length >= 32 && base && service,
+          signatureKey.length >= 32 && base && service,
       );
 
       const send = async (
@@ -117,17 +121,22 @@ export function readerHandler(
         path: string,
         body?: Data,
         method = body ? "POST" : "GET",
-      ) =>
-        send(
+      ) => {
+        requireValue(
+          apiKey && !apiKey.startsWith("sb_") &&
+            apiKey !== service && apiKey !== env("SUPABASE_SERVICE_ROLE_KEY") &&
+            apiKey !== signatureKey,
+        );
+        return send(
           "https://api.kisi.io/" + path,
           { Authorization: "KISI-LOGIN " + apiKey },
           method,
           body,
         );
+      };
 
       const db = async (action: string, data: Data) => {
         const headers: Record<string, string> = { apikey: service! };
-        if (keyName === undefined) headers.Authorization = "Bearer " + service;
         return object(
           await send(base + "/rest/v1/rpc/kisi_entry", headers, "POST", {
             p_action: action,
@@ -234,7 +243,7 @@ export function readerHandler(
         return response("closed");
       }
       requireValue(
-        env("KISI_READER_ENABLED") === "true" &&
+        apiKey && env("KISI_READER_ENABLED") === "true" &&
           (mode === "live" || mode === "test") &&
           /^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(domain),
       );

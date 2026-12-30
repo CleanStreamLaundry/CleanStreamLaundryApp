@@ -4,6 +4,26 @@ Updated 2026-12-30. Working record, not proof that planned features exist.
 
 ## Current Checkpoint
 
+**December 30, Kisi development deployment** — Project
+`dnuuhupoxjtwqzaqylvb` has migration `20261230090000_kisi_reader` and
+ACTIVE v1 of both `kisi-access` and `kisi-events`. A private deployment
+folder used the hosted migration history plus the one reviewed file.
+Dry run showed only that file before deployment and none pending afterward.
+No repair of older history. RLS is on, public app RPC access was denied and
+a read-only synthetic lookup as service_role returned empty. Both functions
+rejected GET with 405 and unauthenticated POST with 401. No Kisi-specific
+security advisor findings. 34 Node cases and Deno checks passed.
+
+Madison Ave. location 1 maps to place 38748, door 77048. The online
+reader 68175 is attached. MotionSense is off. The empty entrance group
+1141125 has reader tap restriction enabled. Signed organization webhook
+24129 subscribes only to `lock.unlock`. Issuance remains disabled and
+the app location flag stays off until the test hardware and admin
+credential are confirmed. Controller 26843 is online and initially had
+all relays free. The integration still needs a verified relay assignment,
+provider key and physical tap with an eligible development account.
+No relay pulse, customer rights, payment or successful live tap is implied.
+
 **December 30, Kisi reader integration** — Local implementation and fixes
 are complete. [Setup and device acceptance](../KISI_SETUP.md) covers the
 new Open Door request, foreground Android NFC and iOS Bluetooth, server
