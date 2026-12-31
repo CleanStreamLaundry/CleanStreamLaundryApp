@@ -35,6 +35,47 @@ access, Motion Sense or hosted cloud unlock route.
   the window. Device and role IDs are retained for cleanup, never their
   secrets. A failed provider response never triggers a second unlock.
 
+## Accounts and API usage
+
+Clean Stream sign-up does not create a Kisi account. On the first eligible
+door request the backend creates a [managed user](https://docs.kisi.io/platform/integrate_kisi/integration_methods/user_provisioning/add_remove_users/)
+with a random email alias and a generic name. Password sign-in and emails
+are disabled. This record is reused and persists beyond the visit. The
+short-lived role controls access. A real customer never needs the Kisi app.
+Review managed-user retention and deletion before production.
+
+A normal first or repeat request makes seven Kisi calls before presentation.
+Two verify the group by door and the door's current status. One creates or
+checks the managed identity. Two check for existing rights and devices.
+Two issue a fresh device credential and a single-door group role. Cleanup
+normally makes two more calls. Missed events and interrupted revocations
+can require additional calls. Neither user count nor role count measures
+how many times a customer can re-enter during a valid visit.
+
+[Kisi rate limits](https://docs.kisi.io/platform/apis/) apply across the
+admin user's logins. Each worker paces requests and retries a rate-limited
+read or revocation once within a short bound. Credential and grant creation
+are never automatically replayed. Separate workers still share this quota.
+Measure concurrent arrival capacity before production.
+
+## Bench test
+
+Keep the lock disconnected. Install the signed development iPhone build
+or the Android debug APK using test-mode client settings. Sign in to
+Clean Stream, enable Bluetooth on iPhone or NFC on Android, and select
+**Start Laundry → After Hours → Open Door**. If the first permission
+prompt interrupts the request, return and tap **Open Door** again.
+
+1. Before qualifying, expect a load prompt and no release.
+2. Use Stripe test mode to complete at least $20 in paid loads that day.
+   Request entry, keep the phone unlocked and hold it near the reader
+   when prompted. Confirm the reader response, the five-second relay
+   cycle, the signed event and one visit start.
+3. Request again within five hours. Confirm a second approved tap without
+   another load or a change to the original cutoff. Check cancellation and
+   backgrounding separately. Revoke outstanding test access and disable
+   issuance before connecting any lock.
+
 ## Local development
 
 Use the repository's Flutter 3.38.10 toolchain, local app configuration and
@@ -75,7 +116,10 @@ Keep new grants disabled until the environment is verified.
    `machine_issue_timezone` set. Do not infer a database ID from the place ID.
 2. Use a dedicated group containing only that door, no elevator stops, with
    [Reader tap to access restriction](https://docs.kisi.io/dashboard/groups/restrictions/)
-   enabled. Verify offline access, cached rights, alternative unlock paths
+   enabled and app credentials allowed. Organization groups can have a
+   null place ID. Verify the group matches the configured door using
+   `GET /groups?ids=<group>&lock_id=<door>` and confirm the door's place
+   separately. Verify offline access, cached rights, alternative unlock paths
    and wave access cannot bypass approval. Test loss of network and role
    revocation on the actual reader before allowing customers.
 3. Use a dedicated [Kisi API key](https://docs.kisi.io/platform/integrate_kisi/getting_started/generate_api_keys/).

@@ -69,6 +69,20 @@ export function readerHandler(
   env: Env,
   transport: Transport = fetch,
 ) {
+  // Limit bursts in this worker. Other workers and the admin dashboard
+  // share the provider quota, so also handle an explicit 429 below.
+  const starts: number[] = [];
+  const pause = (ms: number) =>
+    new Promise<void>((resolve) => setTimeout(resolve, ms));
+  const takeSlot = async () => {
+    while (starts.length >= 5) {
+      const delay = 1050 - (performance.now() - starts[0]);
+      if (delay <= 0) starts.shift();
+      else await pause(Math.ceil(delay));
+    }
+    starts.push(performance.now());
+  };
+
   return async (req: Request): Promise<Response> => {
     if (req.method !== "POST") return response("invalid", 405);
     try {
@@ -102,13 +116,27 @@ export function readerHandler(
         method: string,
         body?: Data,
       ) => {
-        const result = await transport(url, {
-          method,
-          headers: { ...headers, "Content-Type": "application/json" },
-          body: body ? JSON.stringify(body) : undefined,
-          redirect: "error",
-          signal: AbortSignal.timeout(4500),
-        });
+        const call = () =>
+          transport(url, {
+            method,
+            headers: { ...headers, "Content-Type": "application/json" },
+            body: body ? JSON.stringify(body) : undefined,
+            redirect: "error",
+            signal: AbortSignal.timeout(4500),
+          });
+        let result = await call();
+        // Only Kisi reads and idempotent revocations may be retried.
+        // Never replay credential/role creation or a database mutation.
+        if (
+          result.status === 429 && (method === "GET" || method === "DELETE")
+        ) {
+          const retry = Number(result.headers.get("Retry-After") ?? "1");
+          await result.body?.cancel();
+          requireValue(Number.isFinite(retry) && retry >= 0 && retry <= 2);
+          await pause(Math.max(1050, retry * 1000));
+          await takeSlot();
+          result = await call();
+        }
         if (method === "DELETE" && result.status === 404) {
           await result.body?.cancel();
           return null;
@@ -117,7 +145,7 @@ export function readerHandler(
         return result.status === 204 ? null : await result.json();
       };
 
-      const provider = (
+      const provider = async (
         path: string,
         body?: Data,
         method = body ? "POST" : "GET",
@@ -127,6 +155,7 @@ export function readerHandler(
             apiKey !== service && apiKey !== env("SUPABASE_SERVICE_ROLE_KEY") &&
             apiKey !== signatureKey,
         );
+        await takeSlot();
         return send(
           "https://api.kisi.io/" + path,
           { Authorization: "KISI-LOGIN " + apiKey },
@@ -254,7 +283,9 @@ export function readerHandler(
       if (prior.status === "ok") {
         if (!prior.closed && Number(prior.ttl_ms) > 0) return response("busy");
         if (!prior.closed) await close(prior);
-        else await revoke(prior);
+        // A successful tap normally revokes both records before closing.
+        // We still check for leftovers below before issuing anything new.
+        else if (!prior.tapped) await revoke(prior);
         if (
           !prior.tapped &&
           Date.now() - Date.parse(String(prior.deadline)) < 48 * 3600000
@@ -302,19 +333,20 @@ export function readerHandler(
       if (ticket.status !== "ok") return response(String(ticket.status));
       const issued: Data = {};
       try {
-        const [g, links, lock] = await Promise.all([
-          provider("groups/" + group),
-          provider("group_locks?group_id=" + group),
+        // Kisi filters groups by door. Match the group ID and its full
+        // lock count, including for organization groups with no place ID.
+        const [groups, lock] = await Promise.all([
+          provider("groups?ids=" + group + "&lock_id=" + door + "&limit=2"),
           provider("locks/" + door),
         ]);
+        requireValue(Array.isArray(groups) && groups.length === 1);
+        const g = object(groups[0]);
         requireValue(
-          g.id === group && g.place_id === place && g.locks_count === 1 &&
-            g.elevator_stops_count === 0 &&
+          g.id === group && (g.place_id === place || g.place_id === null) &&
+            g.locks_count === 1 && g.elevator_stops_count === 0 &&
+            g.login_enabled === true &&
             g.tap_to_access_restriction_enabled === true &&
-            Array.isArray(links) && links.length === 1 &&
-            links[0].group_id === group &&
-            links[0].lock_id === door && lock.id === door &&
-            lock.place_id === place &&
+            lock.id === door && lock.place_id === place &&
             lock.configured === true && lock.online === true &&
             lock.locked_down === false,
         );
@@ -357,11 +389,16 @@ export function readerHandler(
           ),
           provider("logins?user_id=" + user.id),
         ]);
-        // No prior rights, devices or access paths may piggyback on this grant.
-        requireValue(
-          Array.isArray(rights) && rights.length === 0 &&
-            Array.isArray(devices) && devices.length === 0,
-        );
+        requireValue(Array.isArray(rights) && Array.isArray(devices));
+        // A cancellation can close before revocation and race a late tap.
+        // Clean up only recorded leftovers. Reject this attempt either way.
+        if (rights.length || devices.length) {
+          if (prior.closed && prior.tapped && prior.actor === user.id) {
+            await revoke(prior);
+          }
+          await db("close", context);
+          return response("unavailable", 503);
+        }
         const login = object(
           await provider("logins", {
             login: {

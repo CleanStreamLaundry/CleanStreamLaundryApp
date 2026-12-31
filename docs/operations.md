@@ -1,47 +1,55 @@
 # Campaign Operations
 
-Updated 2026-12-30. Working record, not proof that planned features exist.
+Updated 2026-12-31. Working record, not proof that planned features exist.
 
 ## Current Checkpoint
 
-**December 30, Kisi development deployment** — Project
-`dnuuhupoxjtwqzaqylvb` has migration `20261230090000_kisi_reader` and
-ACTIVE v1 of both `kisi-access` and `kisi-events`. A private deployment
-folder used the hosted migration history plus the one reviewed file.
-Dry run showed only that file before deployment and none pending afterward.
-No repair of older history. RLS is on, public app RPC access was denied and
-a read-only synthetic lookup as service_role returned empty. Both functions
-rejected GET with 405 and unauthenticated POST with 401. No Kisi-specific
-security advisor findings. 34 Node cases and Deno checks passed.
+**December 31, Kisi bench verification** — Development only. The owner
+confirmed both devices are on a desk with no lock wired. The Madison Ave.
+After Hours flag is on for location 1. The reader is enabled with test
+payment provenance only on project `dnuuhupoxjtwqzaqylvb`. The dedicated
+admin key is stored in Edge secrets. Supabase has the reviewed
+`20261230090000_kisi_reader` migration and both functions. The deployed
+sources matched the tested files. Anonymous requests returned 401 for POST
+and 405 for GET. The named server key could read the private RPC while
+public callers could not. No diagnostic function remains deployed.
 
-Madison Ave. location 1 maps to place 38748, door 77048. The online
-reader 68175 is attached. MotionSense is off. The empty entrance group
-1141125 has reader tap restriction enabled. Signed organization webhook
-24129 subscribes only to `lock.unlock`. Issuance remains disabled and
-the app location flag stays off until the test hardware and admin
-credential are confirmed. Controller 26843 is online and initially had
-all relays free. The integration still needs a verified relay assignment,
-provider key and physical tap with an eligible development account.
-No relay pulse, customer rights, payment or successful live tap is implied.
+Reader 68175 and controller 26843 were online at place 38748, door 77048.
+Relay 1 is set to five seconds. MotionSense is off. Organization group
+1141125 allows app credentials with tap required and contains only this
+door. A single authorized dashboard test produced an unlock at 12:03:57
+p.m. Eastern and a lock at 12:04:02 p.m. on December 31. The controller
+reported the relay released. The signed webhook returned HTTP 200. The
+filtered recovery lookup matched the same single success. No customer
+identity, entry attempt or visit was created. This confirms controller
+telemetry, not physical contact operation or a phone tap.
 
-**December 30, Kisi reader integration** — Local implementation and fixes
-are complete. [Setup and device acceptance](../KISI_SETUP.md) covers the
-new Open Door request, foreground Android NFC and iOS Bluetooth, server
-admission and verified same-day paid loads. Five hours start at the first
-successful reader event and continue across midnight. Customers use only
-their Clean Stream sign-in. The old simulated nearest-door and balance gate
-were removed. The original loopback simulator remains isolated.
+A separate disposable test used a random managed alias with password
+sign-in and email disabled. Kisi returned a device credential and the
+expected expiry for a group role of at most 24 seconds. Re-reading the role
+confirmed its scope. The role and device were revoked, both lists verified
+empty, the test user deleted and group membership verified empty. No
+credential was sent to a phone and no payment was made.
 
-Verification passed for Android debug, iOS simulator, 79 Flutter tests,
-33 Node cases, the local PostgreSQL 17 fixture, Deno checks and scoped
-analysis. The full analyzer also flagged an existing unnecessary assertion
-in legal_page.dart and unrelated informational diagnostics. Render fixtures
-cover light and dark 360/430 layouts. The navigation regression fixture now
-uses the existing purchase consent and Load button. No payment code changed.
-The operator still needs to confirm isolated hardware assignment, service
-credentials, group restrictions and signed event delivery before device
-acceptance. No hosted changes, real customer provisioning, physical tap,
-store release or vendor QA signoff occurred in this batch.
+The observed group is organization-scoped. Filtering by both group and
+door matched the real assignment and returned an empty list for a
+nonmatching door. The access function also checks the exact door, place,
+online state, restrictions and counts. 37 Node tests, Deno formatting,
+lint, type checks and the disposable PostgreSQL 17 fixture passed. The
+iPhone profile build passed strict signature verification and covered the
+visible phone. It and the Android debug APK were verified with development
+client configuration and the respective reader SDKs. Neither was installed
+in this batch. The prior Flutter verification passed 79 cases, scoped
+analysis, iOS simulator and Android debug builds. The full analyzer previously
+reported an unrelated assertion in legal_page.dart and informational items.
+
+**Device acceptance still open.** See [Kisi setup](../KISI_SETUP.md).
+Install a development build on the intended phone, check denial before any
+load, use verified test loads totaling $20 on the store date, tap with the
+app open and verify a second request and event. Confirm cancellation, expiry,
+offline behavior and cleanup. Disable test issuance before wiring a lock.
+Review alias retention, concurrent peak traffic and actual subscription
+terms before customer rollout. No public release or vendor signoff.
 
 **November 25, Start Laundry:** After Hours reader instructions are always
 visible on the customer Start tab, independent of location or wallet balance.
@@ -2078,10 +2086,9 @@ Accepted local work includes native secure-storage integration, admin invite/res
 
 ## Remaining Work
 
-Kisi's local transport/sandbox batch is verified. Phone-to-reader SDK integration
-requires the partner ID/testing protocol, authorized per-user provisioning and
-access policy, and the pending hardware for physical acceptance. No in-app unlock
-button will be added. See [next Kisi batch](../KISI_SETUP.md#next-batch-and-prerequisites).
+Kisi bench setup is complete. The operator still needs to present a physical
+phone to the reader for [device acceptance](../KISI_SETUP.md#bench-test).
+Keep the relay isolated while test loads can qualify.
 
 The earlier release execution queue is [Current Work Order](../APP_FIX_PRIORITIES.md#current-work-order).
 Current stage is 3: scoped verification and correction of demonstrated defects.

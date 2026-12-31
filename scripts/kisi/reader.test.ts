@@ -46,6 +46,14 @@ function fixture(options: {
   allow?: boolean;
   off?: boolean;
   extraDoor?: boolean;
+  groupPlace?: number | null;
+  missingGroup?: boolean;
+  wrongGroup?: boolean;
+  duplicateGroup?: boolean;
+  tapped?: boolean;
+  rateLimit?: string;
+  lockPlace?: number;
+  disableApp?: boolean;
   unrestricted?: boolean;
   existing?: boolean;
   wrongUser?: boolean;
@@ -57,13 +65,14 @@ function fixture(options: {
 } = {}) {
   const paths: string[] = [];
   const rpc: string[] = [];
+  const times: number[] = [];
   const received: Record<string, unknown>[] = [];
   const grants: Record<string, unknown>[] = [];
   let checks = 0;
   const transport: typeof fetch = async (input, init) => {
     const url = new URL(String(input));
     const headers = new Headers(init?.headers);
-    const payload = init?.body ? JSON.parse(String(init.body)) : {};
+    const payload = init?.body ? await new Request(input, init).json() : {};
     assert.equal(init?.redirect, "error");
     if (url.pathname.endsWith("/get_admission_status")) {
       checks++;
@@ -100,7 +109,13 @@ function fixture(options: {
       if (action !== "tap") assert.equal(data.customer, customer);
       if (action === "prior") {
         return Response.json(
-          options.prior ? { ...row, closed: row.start } : { status: "empty" },
+          options.prior
+            ? {
+              ...row,
+              closed: row.start,
+              tapped: options.tapped ? row.start : null,
+            }
+            : { status: "empty" },
         );
       }
       if (action === "reserve") {
@@ -109,7 +124,7 @@ function fixture(options: {
         return Response.json(
           options.decision
             ? { status: options.decision }
-            : { ...row, actor: null },
+            : { ...row, actor: options.prior ? row.actor : null },
         );
       }
       if (action === "tap") received.push(data);
@@ -118,7 +133,11 @@ function fixture(options: {
       }
       return Response.json(row);
     }
-    paths.push(init?.method + " " + url.pathname);
+    times.push(performance.now());
+    const path = init?.method + " " + url.pathname;
+    const limited = path === options.rateLimit && !paths.includes(path);
+    paths.push(path);
+    if (limited) return new Response(null, { status: 429 });
     assert.equal(url.origin, "https://api.kisi.io");
     assert.equal(
       headers.get("authorization"),
@@ -126,23 +145,38 @@ function fixture(options: {
     );
     if (init?.method === "DELETE") return new Response(null, { status: 204 });
     switch (url.pathname) {
-      case "/groups/14":
-        return Response.json({
-          id: 14,
-          place_id: 12,
+      case "/groups": {
+        assert.equal(url.searchParams.get("ids"), "14");
+        assert.equal(url.searchParams.get("lock_id"), "11");
+        const group = {
+          id: options.wrongGroup ? 15 : 14,
+          place_id: options.groupPlace === undefined ? 12 : options.groupPlace,
+          login_enabled: !options.disableApp,
           locks_count: options.extraDoor ? 2 : 1,
           elevator_stops_count: 0,
           tap_to_access_restriction_enabled: !options.unrestricted,
-        });
-      case "/group_locks":
-        return Response.json([{ group_id: 14, lock_id: 11 }]);
+        };
+        if (options.missingGroup) return Response.json([]);
+        return Response.json(options.duplicateGroup ? [group, group] : [group]);
+      }
       case "/locks/11":
         return Response.json({
           id: 11,
-          place_id: 12,
+          place_id: options.lockPlace ?? 12,
           online: !options.offline,
           configured: true,
           locked_down: false,
+        });
+      case "/users/17":
+        return Response.json({
+          id: 17,
+          email,
+          organization_id: 13,
+          metadata: { reader_alias: alias },
+          password_flow_enabled: false,
+          access_enabled: true,
+          confirmed: true,
+          scim_access_enabled: true,
         });
       case "/users":
         assert.equal(payload.user.email, email);
@@ -227,7 +261,7 @@ function fixture(options: {
       }),
     );
   };
-  return { paths, rpc, request, submit, grants, received };
+  return { paths, rpc, request, submit, grants, received, times };
 }
 
 test("the server fixes the door and user and only releases a reader credential", async () => {
@@ -258,6 +292,64 @@ test("the server fixes the door and user and only releases a reader credential",
   );
   assert.deepEqual(f.rpc, ["prior", "reserve", "bind", "issue"]);
   assert.ok(!f.paths.some((p) => p.includes("unlock")));
+});
+
+test("a clean re-entry checks the device and role without duplicate deletes", async () => {
+  const f = fixture({ prior: true, tapped: true });
+  assert.equal((await f.request()).status, 200);
+  assert.deepEqual(f.paths, [
+    "GET /groups",
+    "GET /locks/11",
+    "GET /users/17",
+    "GET /role_assignments",
+    "GET /logins",
+    "POST /logins",
+    "POST /role_assignments",
+  ]);
+  assert.ok(f.times[5] - f.times[0] >= 1000);
+  assert.equal(f.grants.length, 1);
+  const leftover = fixture({ prior: true, tapped: true, existing: true });
+  assert.equal((await leftover.request()).status, 503);
+  assert.deepEqual(leftover.paths.slice(-2), [
+    "DELETE /role_assignments/20",
+    "DELETE /logins/19",
+  ]);
+  assert.equal(leftover.grants.length, 0);
+});
+
+test("rate limits retry a read once but never replay a credential write", async () => {
+  const read = fixture({ rateLimit: "GET /groups" });
+  assert.equal((await read.request()).status, 200);
+  assert.equal(read.paths.filter((p) => p === "GET /groups").length, 2);
+  assert.equal(read.grants.length, 1);
+  const create = fixture({ rateLimit: "POST /logins" });
+  assert.equal((await create.request()).status, 503);
+  assert.equal(create.paths.filter((p) => p === "POST /logins").length, 1);
+  assert.equal(create.grants.length, 0);
+});
+
+test("organization group requires exactly one tap-only door at the configured place", async () => {
+  const f = fixture({ groupPlace: null });
+  const approved = await f.request();
+  assert.equal((await approved.json()).status, "ready");
+  assert.equal(f.grants.length, 1);
+  for (
+    const options of [
+      { groupPlace: 99 },
+      { missingGroup: true },
+      { groupPlace: null, duplicateGroup: true },
+      { groupPlace: null, wrongGroup: true },
+      { groupPlace: null, lockPlace: 99 },
+      { groupPlace: null, extraDoor: true },
+      { groupPlace: null, unrestricted: true },
+      { groupPlace: null, disableApp: true },
+    ]
+  ) {
+    const rejected = fixture(options);
+    assert.equal((await rejected.request()).status, 503);
+    assert.ok(rejected.paths.every((path) => path.startsWith("GET ")));
+    assert.equal(rejected.grants.length, 0);
+  }
 });
 
 test("disabled, restricted and ineligible requests never provision a credential", async () => {
